@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Cosmo Quiz: Final Station</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Exo+2:wght@300;600&display=swap');
+        :root { --neon: #00f2ff; --pink: #ff00de; --glass: rgba(10, 10, 30, 0.85); }
+        
+        body { 
+            font-family: 'Exo 2', sans-serif; background: #010108; color: white; margin: 0; padding: 20px; 
+            display: flex; justify-content: center; min-height: 100vh; overflow-x: hidden;
+            background-image: 
+                radial-gradient(3px 3px at 40px 60px, #fff, rgba(0,0,0,0)),
+                radial-gradient(4px 4px at 150px 200px, var(--neon), rgba(0,0,0,0)),
+                radial-gradient(3px 3px at 350px 350px, var(--pink), rgba(0,0,0,0)),
+                radial-gradient(2px 2px at 100px 400px, #fff, rgba(0,0,0,0));
+            background-size: 550px 550px;
+            animation: stars-bg 100s linear infinite;
+        }
+
+        @keyframes stars-bg { from { background-position: 0 0; } to { background-position: 1100px 1100px; } }
+
+        .quiz-container { background: var(--glass); backdrop-filter: blur(25px); border: 1px solid rgba(0, 242, 255, 0.25); border-radius: 40px; padding: 40px; width: 100%; max-width: 850px; text-align: center; box-shadow: 0 0 60px rgba(0,0,0,1); position: relative; }
+        
+        h1 { font-family: 'Orbitron'; letter-spacing: 5px; color: var(--neon); text-shadow: 0 0 20px var(--neon); }
+        
+        /* НОМЕР КОМАНДЫ */
+        .team-badge { font-family: 'Orbitron'; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px; }
+        .unit-id { font-size: 0.7rem; color: var(--neon); opacity: 0.8; }
+        .unit-name { font-size: 1.2rem; color: #ffd700; display: block; margin-top: 5px; }
+
+        .question-box { background: rgba(255, 255, 255, 0.04); border-radius: 25px; padding: 35px; margin-top: 20px; border: 1px solid rgba(255,255,255,0.1); min-height: 60px; display: flex; align-items: center; justify-content: center; }
+
+        #input-methods { margin-top: 40px; }
+
+        input, select, textarea { width: 100%; padding: 20px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.5); color: white; margin-bottom: 15px; box-sizing: border-box; font-size: 1.1rem; outline: none; }
+        
+        select { 
+            appearance: none; 
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%2300f2ff' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 25px center; cursor: pointer;
+        }
+
+        .btn { padding: 20px; border-radius: 18px; border: none; font-family: 'Orbitron'; font-weight: bold; cursor: pointer; text-transform: uppercase; transition: 0.3s; width: 100%; }
+        .btn-primary { background: transparent; color: var(--neon); border: 2px solid var(--neon); margin-top: 15px; }
+        .btn-primary:hover { background: var(--neon); color: black; box-shadow: 0 0 30px var(--neon); }
+
+        .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .opt-btn { background: rgba(255,255,255,0.05); color: white; border: 1px solid rgba(255,255,255,0.15); padding: 22px; border-radius: 18px; cursor: pointer; font-family: 'Orbitron'; }
+        .opt-btn.selected { background: var(--pink); border-color: var(--pink); box-shadow: 0 0 20px var(--pink); }
+
+        /* ПАНЕЛЬ ОТВЕТОВ */
+        .reveal-pane { background: rgba(0, 242, 255, 0.05); border: 1px solid var(--neon); padding: 25px; border-radius: 30px; margin-top: 30px; text-align: left; }
+        .ans-row { border-bottom: 1px solid rgba(255,255,255,0.1); padding: 8px 0; display: flex; justify-content: space-between; font-size: 0.9rem; }
+        .ans-row b { color: var(--neon); }
+
+        .history-table { width: 100%; border-collapse: separate; border-spacing: 0 5px; margin-top: 30px; }
+        .history-table td { padding: 15px; background: rgba(255,255,255,0.03); font-size: 0.85rem; text-align: left; }
+        .q-tag { background: rgba(0, 242, 255, 0.1) !important; color: var(--neon); font-family: 'Orbitron'; font-size: 0.75rem; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div class="quiz-container">
+    <div id="team-info" class="team-badge">
+        <span class="unit-id" id="unit-id-display">IDENTIFYING...</span>
+        <span class="unit-name" id="unit-name-display">WAITING FOR SIGNAL</span>
+    </div>
+    
+    <h1 id="round-title">COSMO STATION</h1>
+
+    <div id="question-area">
+        <div id="media-block" class="hidden">
+            <img id="q-img" style="max-width:100%; border-radius:20px; border:1px solid var(--neon); margin-bottom:20px;">
+            <a id="q-link" target="_blank" style="display:block; color:var(--pink); margin-bottom:20px; font-weight:bold; text-decoration:none;">[ ACCESS EXTERNAL DATABASE ]</a>
+        </div>
+        
+        <div class="question-box"><h2 id="q-text" style="margin:0;">Связь устанавливается...</h2></div>
+        
+        <div id="input-methods">
+            <div id="method-text"><input type="text" id="ans-input" placeholder="Введите ваш ответ..."></div>
+            <div id="method-options" class="hidden"><div class="options-grid" id="opt-grid"></div></div>
+            <div id="method-spec" class="hidden">
+                <input type="text" id="spec-1" placeholder="Детали объекта...">
+                <select id="spec-2">
+                    <option value="TOP">TOP</option>
+                    <option value="Managed">Managed</option>
+                    <option value="НЕ Managed">НЕ Managed</option>
+                </select>
+                <textarea id="spec-3" placeholder="Дополнительный отчет..." rows="3"></textarea>
+            </div>
+            <button class="btn btn-primary" id="send-btn" onclick="submitAnswer()">Transmit Signal</button>
+        </div>
+    </div>
+
+    <div id="reveal-area" class="hidden"><div class="reveal-pane" id="reveal-content"></div></div>
+
+    <div id="admin-ui" class="hidden" style="margin-top:50px; border-top: 1px solid rgba(255,255,255,0.1); padding-top:30px;">
+        <div style="display:flex; gap:15px; margin-bottom:15px;">
+            <button class="btn" style="background:#222; color:white; flex:1" onclick="nav(-1)">◄ PREV</button>
+            <button class="btn" style="background:#222; color:white; flex:1" onclick="nav(1)">NEXT ►</button>
+        </div>
+        <button class="btn" style="background:var(--pink); color:white; margin-bottom:15px;" onclick="socket.emit('adminToggleReveal')">RELEASE ANSWERS</button>
+        <button class="btn" style="background:rgba(255,0,0,0.2); color:red; font-size:0.7rem;" onclick="if(confirm('WIPE SESSION?')) socket.emit('adminReset')">RESET SYSTEM</button>
+        
+        <h3 style="color:var(--neon); font-family:'Orbitron'; font-size:0.9rem; margin-top:40px; text-align: left;">MISSION LOG (NEWEST FIRST):</h3>
+        <table class="history-table"><tbody id="history-body"></tbody></table>
+    </div>
+</div>
+
+<script>
+    const socket = io();
+    const params = new URLSearchParams(window.location.search);
+    const tID = params.get('team');
+    const isAdmin = params.get('admin');
+    let currentQuiz = [];
+    let selectedOpt = "";
+    let lastQIdx = -1;
+
+    if(isAdmin) document.getElementById('admin-ui').classList.remove('hidden');
+
+    socket.on('init', (data) => { currentQuiz = data.quiz; render(data); });
+    socket.on('updateUI', (data) => render(data));
+    socket.on('reboot', () => location.reload());
+
+    function render(data) {
+        const { gameState, teamNames, archive } = data;
+        const qIdx = gameState.currentQ;
+        const qData = currentQuiz[qIdx];
+
+        // Очистка полей при смене вопроса
+        if(qIdx !== lastQIdx) {
+            document.getElementById('ans-input').value = "";
+            document.getElementById('spec-1').value = "";
+            document.getElementById('spec-3').value = "";
+            document.getElementById('spec-2').selectedIndex = 0;
+            selectedOpt = "";
+            lastQIdx = qIdx;
+        }
+
+        // Отображение номера и названия команды
+        if(tID) {
+            document.getElementById('unit-id-display').innerText = "UNIT ID: " + tID;
+            document.getElementById('unit-name-display').innerText = teamNames[`team_${tID}`] || "UNREGISTERED";
+        } else {
+            document.getElementById('unit-id-display').innerText = "OBSERVER MODE";
+        }
+
+        document.getElementById('round-title').innerText = qData.r === 0 ? "STATION INIT" : "ROUND " + qData.r;
+        document.getElementById('q-text').innerText = qData.q;
+
+        // Медиа
+        const media = document.getElementById('media-block');
+        if(qData.img || qData.link) {
+            media.classList.remove('hidden');
+            document.getElementById('q-img').src = qData.img || '';
+            document.getElementById('q-link').href = qData.link || '#';
+            document.getElementById('q-img').classList.toggle('hidden', !qData.img);
+            document.getElementById('q-link').classList.toggle('hidden', !qData.link);
+        } else media.classList.add('hidden');
+
+        // Инпуты
+        document.getElementById('method-options').classList.toggle('hidden', !qData.opt);
+        document.getElementById('method-spec').classList.toggle('hidden', !qData.spec);
+        document.getElementById('method-text').classList.toggle('hidden', !!(qData.opt || qData.spec));
+
+        if(qData.opt) {
+            const grid = document.getElementById('opt-grid'); grid.innerHTML = "";
+            qData.opt.forEach(o => {
+                const b = document.createElement('button');
+                b.className = `opt-btn ${selectedOpt === o ? 'selected' : ''}`;
+                b.innerText = o;
+                b.onclick = () => { selectedOpt = o; render(data); };
+                grid.appendChild(b);
+            });
+        }
+
+        // РАСКРЫТИЕ ОТВЕТОВ (ИСПРАВЛЕНО ДЛЯ 1-2 РАУНДА)
+        const revArea = document.getElementById('reveal-area');
+        if(gameState.reveal) {
+            revArea.classList.remove('hidden');
+            let html = "";
+            if(qData.r === 1 || qData.r === 2) {
+                html = `<div style="font-family:'Orbitron'; color:var(--neon); font-size:0.8rem; margin-bottom:15px;">ROUND ${qData.r} COMPLETE DATA:</div>`;
+                let count = 1;
+                currentQuiz.forEach(item => {
+                    if(item.r === qData.r) {
+                        html += `<div class="ans-row"><span>${count}. ${item.q}</span><b>${item.a}</b></div>`;
+                        count++;
+                    }
+                });
+            } else {
+                html = `<div style="font-family:'Orbitron'; color:var(--pink); font-size:0.8rem; margin-bottom:10px;">CASE RESOLUTION:</div>
+                        <div style="font-size:1.2rem; font-weight:bold;">${qData.a}</div>`;
+            }
+            document.getElementById('reveal-content').innerHTML = html;
+        } else revArea.classList.add('hidden');
+
+        // ТАБЛИЦА АДМИНА (СОРТИРОВКА ПО НОВИЗНЕ)
+        if(isAdmin) {
+            const body = document.getElementById('history-body');
+            body.innerHTML = "";
+            const sortedKeys = Object.keys(archive).sort((a, b) => b.localeCompare(a, undefined, {numeric: true}));
+            
+            sortedKeys.forEach(qK => {
+                const idx = qK.replace('q','');
+                body.innerHTML += `<tr><td colspan="2" class="q-tag">${currentQuiz[idx].q}</td></tr>`;
+                Object.keys(teamNames).forEach(tid => {
+                    body.innerHTML += `<tr>
+                        <td style="width:30%; border-left: 2px solid var(--neon)"><b>${teamNames[tid]} (№${tid.replace('team_','')})</b></td>
+                        <td style="color:var(--neon)">${archive[qK][tid] || '---'}</td>
+                    </tr>`;
+                });
+            });
+        }
+    }
+
+    function submitAnswer() {
+        const qData = currentQuiz[lastQIdx];
+        let val = "";
+        if(qData.spec) {
+            val = `[${document.getElementById('spec-1').value}] [${document.getElementById('spec-2').value}] ${document.getElementById('spec-3').value}`;
+        } else if(qData.opt) {
+            val = selectedOpt;
+        } else {
+            val = document.getElementById('ans-input').value;
+        }
+
+        if(!val) return alert("SIGNAL EMPTY");
+        if(lastQIdx === 0) socket.emit('registerTeam', { tID, name: val });
+        socket.emit('submitAnswer', { tID, answer: val });
+
+        const btn = document.getElementById('send-btn');
+        btn.innerText = "SENT ✓";
+        setTimeout(() => { btn.innerText = "Transmit Signal"; }, 2000);
+    }
+
+    function nav(d) { socket.emit('adminNav', d); }
+</script>
+</body>
+</html>
